@@ -20,6 +20,7 @@ class HostService : Service() {
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
     @Volatile private var starting = false
+    @Volatile private var stopping = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -31,11 +32,12 @@ class HostService : Service() {
         return START_STICKY
     }
 
+    @Synchronized
     private fun startHost() {
-        if (starting) return
+        if (starting || stopping) return
         starting = true
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, notification("Preparando servidor…"))
+        startForeground(NOTIFICATION_ID, notification("Preparando entorno Python…"))
         acquireLocks()
         Thread {
             try {
@@ -45,14 +47,34 @@ class HostService : Service() {
                     "No se encontró serve_1404.py en los recursos de la app"
                 }
                 if (!Python.isStarted()) Python.start(AndroidPlatform(this))
-                Python.getInstance().getModule("host_runner")
-                    .callAttr("start", repoDir.absolutePath)
-                if (!waitForPort()) error("El servidor no abrió el puerto 1992. Revisa el registro de Python.")
-                broadcast("Servidor activo", "PS4: http://${localIp()}:1992/index.html")
-                updateNotification("Activo en ${localIp()}:1992")
+                val runner = Python.getInstance().getModule("host_runner")
+                runner.callAttr("start", repoDir.absolutePath)
+
+                var ready = false
+                for (attempt in 0 until 40) {
+                    if (stopping) error("Inicio cancelado por el usuario")
+                    val pythonError = runner.callAttr("get_error").toString()
+                    if (pythonError.isNotBlank()) error(pythonError)
+                    try {
+                        Socket().use { it.connect(InetSocketAddress("127.0.0.1", 1992), 400) }
+                        ready = true
+                        break
+                    } catch (_: Exception) {
+                        Thread.sleep(400)
+                    }
+                }
+                check(ready) {
+                    val pythonError = runner.callAttr("get_error").toString()
+                    if (pythonError.isNotBlank()) pythonError
+                    else "El servidor no abrió el puerto 1992. Consulta la consola interna."
+                }
+                if (!stopping) {
+                    broadcast("Servidor activo", "PS4: http://${localIp()}:1992/index.html")
+                    updateNotification("Activo en ${localIp()}:1992")
+                }
             } catch (error: Exception) {
                 broadcast("Error al iniciar", error.message ?: error.javaClass.simpleName)
-                updateNotification("Error al iniciar. Abre la app para revisar.")
+                updateNotification("Error al iniciar. Consulta la consola interna.")
                 releaseLocks()
                 stopSelf()
             } finally {
@@ -62,30 +84,21 @@ class HostService : Service() {
     }
 
     private fun stopHost() {
+        if (stopping) return
+        stopping = true
         Thread {
             try {
                 if (Python.isStarted()) Python.getInstance().getModule("host_runner").callAttr("stop")
-            } catch (_: Exception) {
-                // Python may already have exited.
+            } catch (error: Exception) {
+                broadcast("Aviso al detener", error.message ?: "No se pudo cerrar Python limpiamente")
             } finally {
                 releaseLocks()
                 broadcast("Servidor detenido", "")
                 stopForeground(STOP_FOREGROUND_REMOVE)
+                stopping = false
                 stopSelf()
             }
         }.start()
-    }
-
-    private fun waitForPort(): Boolean {
-        repeat(30) {
-            try {
-                Socket().use { it.connect(InetSocketAddress("127.0.0.1", 1992), 350) }
-                return true
-            } catch (_: Exception) {
-                Thread.sleep(500)
-            }
-        }
-        return false
     }
 
     private fun copyAssetTree(assetPath: String, destination: File) {
@@ -121,8 +134,7 @@ class HostService : Service() {
         val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager
         val raw = wifi.connectionInfo?.ipAddress ?: 0
         if (raw == 0) return "IP no disponible"
-        return listOf(raw and 0xff, raw shr 8 and 0xff, raw shr 16 and 0xff, raw shr 24 and 0xff)
-            .joinToString(".")
+        return listOf(raw and 0xff, raw shr 8 and 0xff, raw shr 16 and 0xff, raw shr 24 and 0xff).joinToString(".")
     }
 
     private fun createNotificationChannel() {
@@ -138,11 +150,8 @@ class HostService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder.setContentTitle("PS4 Host 1404")
-            .setContentText(message)
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
-            .setOngoing(true)
-            .build()
+        return builder.setContentTitle("PS4 Host 1404").setContentText(message)
+            .setSmallIcon(android.R.drawable.stat_sys_upload_done).setOngoing(true).build()
     }
 
     private fun updateNotification(message: String) {

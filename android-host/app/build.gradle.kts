@@ -36,6 +36,14 @@ val downloadHostAssets by tasks.registering {
             into(destination)
             exclude(".git/**")
         }
+
+        val manifest = destination.resolve(".host_file_manifest")
+        val relativeFiles = destination.walkTopDown()
+            .filter { it.isFile && it != manifest }
+            .map { it.relativeTo(destination).invariantSeparatorsPath }
+            .sorted()
+            .toList()
+        manifest.writeText(relativeFiles.joinToString("\\n") + "\\n", Charsets.UTF_8)
     }
 }
 

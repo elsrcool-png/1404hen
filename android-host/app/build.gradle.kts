@@ -37,13 +37,16 @@ val downloadHostAssets by tasks.registering {
             exclude(".git/**")
         }
 
-        val manifest = destination.resolve(".host_file_manifest")
+        val manifest = destination.resolve("host_file_manifest.txt")
         val relativeFiles = destination.walkTopDown()
             .filter { it.isFile && it != manifest }
             .map { it.relativeTo(destination).invariantSeparatorsPath }
             .sorted()
             .toList()
+        require(relativeFiles.contains("serve_1404.py")) { "Asset manifest is missing serve_1404.py" }
+        require(relativeFiles.contains("index.html")) { "Asset manifest is missing index.html" }
         manifest.writeText(relativeFiles.joinToString("\n") + "\n", Charsets.UTF_8)
+        check(manifest.isFile && manifest.length() > 0) { "Failed to generate host_file_manifest.txt" }
     }
 }
 

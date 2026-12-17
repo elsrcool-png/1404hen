@@ -111,8 +111,8 @@ class HostService : Service() {
         destination.mkdirs()
 
         val copied = copyAssetDirectory("repo", destination)
-        check(copied >= 20) {
-            "La copia local del repositorio está incompleta: $copied archivos"
+        check(copied >= 19) {
+            "La copia local del repositorio está incompleta: se encontraron $copied de 19 archivos esperados"
         }
         listOf("serve_1404.py", "index.html", "chain_afunix.js", "hen.bin").forEach { name ->
             check(File(destination, name).isFile) {

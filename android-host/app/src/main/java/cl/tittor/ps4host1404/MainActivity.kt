@@ -130,12 +130,9 @@ class MainActivity : Activity() {
     private fun refreshConsole() {
         Thread {
             val output = try {
-                if (Python.isStarted()) {
-                    Python.getInstance().getModule("host_runner").callAttr("get_console").toString()
-                } else {
-                    val file = File(filesDir, "1404hen/android_host_console.log")
-                    if (file.isFile) file.readText() else "Consola preparada. Pulsa INICIAR HOST."
-                }
+                val file = File(filesDir, "1404hen/android_host_console.log")
+                if (file.isFile) file.readText().takeLast(24000)
+                else "Consola preparada. Pulsa INICIAR HOST."
             } catch (error: Exception) {
                 "No se pudo leer la consola: ${error.message}"
             }

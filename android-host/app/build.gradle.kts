@@ -1,5 +1,3 @@
-import java.net.URL
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -8,33 +6,30 @@ plugins {
 
 val generatedHostAssets = layout.buildDirectory.dir("generated/hostAssets")
 
-val downloadHostAssets by tasks.registering {
+// Use the exact repository checkout selected by GitHub Actions / Android Studio.
+// Do not download main.zip here: that can package a different commit from the build.
+val prepareHostAssets by tasks.registering {
+    val repositoryRoot = rootProject.projectDir.parentFile
+    inputs.dir(repositoryRoot)
     outputs.dir(generatedHostAssets)
+
     doLast {
-        val workDir = layout.buildDirectory.dir("hostSource").get().asFile
-        workDir.deleteRecursively()
-        workDir.mkdirs()
-
-        val archive = workDir.resolve("1404hen-main.zip")
-        URL("https://github.com/elsrcool-png/1404hen/archive/refs/heads/main.zip").openStream().use { input ->
-            archive.outputStream().use { output -> input.copyTo(output) }
-        }
-
-        copy {
-            from(zipTree(archive))
-            into(workDir.resolve("unpacked"))
-        }
-
-        val sourceRoot = workDir.resolve("unpacked/1404hen-main")
+        val sourceRoot = repositoryRoot
         require(sourceRoot.resolve("serve_1404.py").isFile) {
-            "The downloaded repository does not contain serve_1404.py"
+            "Repository checkout does not contain serve_1404.py"
         }
+        require(sourceRoot.resolve("index.html").isFile) {
+            "Repository checkout does not contain index.html"
+        }
+
         val destination = generatedHostAssets.get().file("repo").asFile
         destination.deleteRecursively()
+        destination.mkdirs()
+
         copy {
             from(sourceRoot)
             into(destination)
-            exclude(".git/**")
+            exclude(".git/**", ".github/**", "android-host/**")
         }
 
         val manifest = destination.resolve("host_file_manifest.txt")
@@ -43,10 +38,17 @@ val downloadHostAssets by tasks.registering {
             .map { it.relativeTo(destination).invariantSeparatorsPath }
             .sorted()
             .toList()
-        require(relativeFiles.contains("serve_1404.py")) { "Asset manifest is missing serve_1404.py" }
-        require(relativeFiles.contains("index.html")) { "Asset manifest is missing index.html" }
+
+        require(relativeFiles.contains("serve_1404.py")) {
+            "Asset manifest is missing serve_1404.py"
+        }
+        require(relativeFiles.contains("index.html")) {
+            "Asset manifest is missing index.html"
+        }
         manifest.writeText(relativeFiles.joinToString("\n") + "\n", Charsets.UTF_8)
-        check(manifest.isFile && manifest.length() > 0) { "Failed to generate host_file_manifest.txt" }
+        check(manifest.isFile && manifest.length() > 0) {
+            "Failed to generate host_file_manifest.txt"
+        }
     }
 }
 
@@ -83,5 +85,5 @@ chaquopy {
 }
 
 tasks.named("preBuild").configure {
-    dependsOn(downloadHostAssets)
+    dependsOn(prepareHostAssets)
 }

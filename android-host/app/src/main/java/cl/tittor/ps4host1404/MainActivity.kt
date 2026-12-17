@@ -7,15 +7,26 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import java.io.File
 
 class MainActivity : Activity() {
     private lateinit var stateView: TextView
     private lateinit var addressView: TextView
+    private lateinit var logView: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private val logRefresh = object : Runnable {
+        override fun run() {
+            refreshLogs()
+            handler.postDelayed(this, 2500)
+        }
+    }
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -68,16 +79,28 @@ class MainActivity : Activity() {
                 stateView.text = "Deteniendo…"
             }
         }
-        val hint = TextView(this).apply {
-            text = "PS4 y Moto G51 deben estar conectados a la misma red Wi-Fi.\n\nEn el navegador de la PS4 abre la dirección indicada arriba.\n\nLa transferencia FTP desde el PC no cambia."
+        val logsTitle = TextView(this).apply {
+            text = "REGISTRO DEL SERVIDOR"
             textSize = 14f
-            setPadding(0, 28, 0, 0)
+            setPadding(0, 24, 0, 6)
+        }
+        logView = TextView(this).apply {
+            text = "Esperando actividad…"
+            textSize = 12f
+            setPadding(8, 8, 8, 8)
+        }
+        val hint = TextView(this).apply {
+            text = "PS4 y Moto G51 deben estar conectados a la misma red Wi-Fi.\nEn la PS4 abre la dirección indicada. La transferencia FTP desde el PC no cambia."
+            textSize = 13f
+            setPadding(0, 18, 0, 0)
         }
         root.addView(title)
         root.addView(stateView)
         root.addView(addressView)
         root.addView(startButton, buttonParams())
         root.addView(stopButton, buttonParams())
+        root.addView(logsTitle)
+        root.addView(logView)
         root.addView(hint)
         setContentView(root)
     }
@@ -86,11 +109,23 @@ class MainActivity : Activity() {
         super.onStart()
         registerReceiver(statusReceiver, IntentFilter(HostService.ACTION_STATUS))
         addressView.text = hostUrl()
+        handler.post(logRefresh)
     }
 
     override fun onStop() {
+        handler.removeCallbacks(logRefresh)
         unregisterReceiver(statusReceiver)
         super.onStop()
+    }
+
+    private fun refreshLogs() {
+        Thread {
+            val file = File(filesDir, "1404hen/zrm_log.txt")
+            val content = if (file.isFile) {
+                file.readLines().takeLast(12).joinToString("\n")
+            } else "Todavía no hay registros."
+            runOnUiThread { if (::logView.isInitialized) logView.text = content }
+        }.start()
     }
 
     private fun buttonParams() = LinearLayout.LayoutParams(

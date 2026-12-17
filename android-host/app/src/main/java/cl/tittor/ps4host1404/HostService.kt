@@ -42,7 +42,7 @@ class HostService : Service() {
         Thread {
             try {
                 val repoDir = File(filesDir, "1404hen")
-                if (!File(repoDir, "serve_1404.py").isFile) copyHostAssets(repoDir)
+                copyHostAssets(repoDir) // Always refresh bundled files; prevents stale/partial copies from previous APKs.
                 check(File(repoDir, "serve_1404.py").isFile) {
                     "No se encontró serve_1404.py en los recursos de la app"
                 }

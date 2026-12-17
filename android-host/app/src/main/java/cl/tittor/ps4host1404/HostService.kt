@@ -107,24 +107,47 @@ class HostService : Service() {
     }
 
     private fun copyHostAssets(destination: File) {
-        // Remove any partial/stale extraction from a previous failed launch.
         destination.deleteRecursively()
         destination.mkdirs()
 
-        val manifestText = assets.open("repo/host_file_manifest.txt")
-            .bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val files = manifestText.lineSequence().map { it.trim() }
-            .filter { it.isNotEmpty() && !it.startsWith("/") && !it.split("/").contains("..") }
-            .toList()
-        check(files.isNotEmpty()) { "El manifiesto de archivos del host está vacío" }
-
-        files.forEach { relativePath ->
-            val target = File(destination, relativePath)
-            target.parentFile?.mkdirs()
-            assets.open("repo/$relativePath").use { input ->
-                target.outputStream().use { output -> input.copyTo(output) }
+        val copied = copyAssetDirectory("repo", destination)
+        check(copied >= 20) {
+            "La copia local del repositorio está incompleta: $copied archivos"
+        }
+        listOf("serve_1404.py", "index.html", "chain_afunix.js", "hen.bin").forEach { name ->
+            check(File(destination, name).isFile) {
+                "Falta un archivo esencial del host: $name"
             }
         }
+    }
+
+    private fun copyAssetDirectory(assetPath: String, destination: File): Int {
+        destination.mkdirs()
+        val children = assets.list(assetPath).orEmpty()
+        var copiedFiles = 0
+
+        for (name in children) {
+            val childAsset = "$assetPath/$name"
+            val childDestination = File(destination, name)
+            val nested = assets.list(childAsset).orEmpty()
+
+            if (nested.isNotEmpty()) {
+                copiedFiles += copyAssetDirectory(childAsset, childDestination)
+            } else {
+                try {
+                    assets.open(childAsset).use { input ->
+                        childDestination.parentFile?.mkdirs()
+                        childDestination.outputStream().use { output ->
+                            input.copyTo(output)
+                        }
+                    }
+                    copiedFiles++
+                } catch (error: java.io.FileNotFoundException) {
+                    childDestination.mkdirs()
+                }
+            }
+        }
+        return copiedFiles
     }
 
     private fun acquireLocks() {

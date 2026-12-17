@@ -10,7 +10,9 @@ val generatedHostAssets = layout.buildDirectory.dir("generated/hostAssets")
 // Do not download main.zip here: that can package a different commit from the build.
 val prepareHostAssets by tasks.registering {
     val repositoryRoot = rootProject.projectDir.parentFile
-    inputs.dir(repositoryRoot)
+    inputs.files(fileTree(repositoryRoot) {
+        exclude(".git/**", ".github/**", "android-host/**")
+    })
     outputs.dir(generatedHostAssets)
 
     doLast {

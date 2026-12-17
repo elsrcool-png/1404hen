@@ -6,8 +6,8 @@ plugins {
 
 val generatedHostAssets = layout.buildDirectory.dir("generated/hostAssets")
 
-// Use the exact repository checkout selected by GitHub Actions / Android Studio.
-// Do not download main.zip here: that can package a different commit from the build.
+// Package the complete checked-out jailbreak repository into the APK.
+// No manifest and no network download at runtime or during asset staging.
 val prepareHostAssets by tasks.registering {
     val repositoryRoot = rootProject.projectDir.parentFile
     inputs.files(fileTree(repositoryRoot) {
@@ -16,40 +16,36 @@ val prepareHostAssets by tasks.registering {
     outputs.dir(generatedHostAssets)
 
     doLast {
-        val sourceRoot = repositoryRoot
-        require(sourceRoot.resolve("serve_1404.py").isFile) {
+        require(repositoryRoot.resolve("serve_1404.py").isFile) {
             "Repository checkout does not contain serve_1404.py"
         }
-        require(sourceRoot.resolve("index.html").isFile) {
+        require(repositoryRoot.resolve("index.html").isFile) {
             "Repository checkout does not contain index.html"
+        }
+        require(repositoryRoot.resolve("chain_afunix.js").isFile) {
+            "Repository checkout does not contain chain_afunix.js"
+        }
+        require(repositoryRoot.resolve("hen.bin").isFile) {
+            "Repository checkout does not contain hen.bin"
         }
 
         val destination = generatedHostAssets.get().file("repo").asFile
         destination.deleteRecursively()
         destination.mkdirs()
-
         copy {
-            from(sourceRoot)
+            from(repositoryRoot)
             into(destination)
             exclude(".git/**", ".github/**", "android-host/**")
         }
 
-        val manifest = destination.resolve("host_file_manifest.txt")
-        val relativeFiles = destination.walkTopDown()
-            .filter { it.isFile && it != manifest }
-            .map { it.relativeTo(destination).invariantSeparatorsPath }
-            .sorted()
-            .toList()
-
-        require(relativeFiles.contains("serve_1404.py")) {
-            "Asset manifest is missing serve_1404.py"
+        listOf("serve_1404.py", "index.html", "chain_afunix.js", "hen.bin").forEach {
+            check(destination.resolve(it).isFile) {
+                "Required host asset was not packaged: $it"
+            }
         }
-        require(relativeFiles.contains("index.html")) {
-            "Asset manifest is missing index.html"
-        }
-        manifest.writeText(relativeFiles.joinToString("\n") + "\n", Charsets.UTF_8)
-        check(manifest.isFile && manifest.length() > 0) {
-            "Failed to generate host_file_manifest.txt"
+        val packagedFiles = destination.walkTopDown().count { it.isFile }
+        check(packagedFiles >= 20) {
+            "Host repository copy looks incomplete: only $packagedFiles files"
         }
     }
 }
@@ -62,8 +58,8 @@ android {
         applicationId = "cl.tittor.ps4host1404"
         minSdk = 24
         targetSdk = 32
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.0.1"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

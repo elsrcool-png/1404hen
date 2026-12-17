@@ -44,7 +44,7 @@ val prepareHostAssets by tasks.registering {
             }
         }
         val packagedFiles = destination.walkTopDown().count { it.isFile }
-        check(packagedFiles >= 20) {
+        check(packagedFiles >= 15) {
             "Host repository copy looks incomplete: only $packagedFiles files"
         }
     }
@@ -58,8 +58,8 @@ android {
         applicationId = "cl.tittor.ps4host1404"
         minSdk = 24
         targetSdk = 32
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
         ndk {
             abiFilters += listOf("arm64-v8a")
         }

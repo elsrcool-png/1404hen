@@ -14,6 +14,7 @@ _server_thread = None
 _error = ""
 _console_lock = threading.Lock()
 _console_lines = deque(maxlen=500)
+_stop_requested = threading.Event()
 
 
 class _Console:
@@ -46,6 +47,8 @@ def _register_server(server):
     with _server_lock:
         _server = server
     print("[host] Socket HTTP enlazado en 0.0.0.0:1992")
+    if _stop_requested.is_set():
+        threading.Thread(target=server.shutdown, name="1404hen-stop", daemon=True).start()
 
 
 def _run_server(root):
@@ -101,6 +104,7 @@ def start(root):
         if _server_thread is not None and _server_thread.is_alive():
             return
         _error = ""
+        _stop_requested.clear()
         _server_thread = threading.Thread(
             target=_run_server, args=(root,), name="1404hen-http", daemon=True
         )
@@ -108,8 +112,9 @@ def start(root):
 
 
 def stop():
-    """Stop the HTTP server and wait briefly for its serving thread."""
+    """Request shutdown even if startup has not bound the socket yet."""
     global _server, _server_thread
+    _stop_requested.set()
     with _server_lock:
         server = _server
         thread = _server_thread

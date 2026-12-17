@@ -42,7 +42,7 @@ class HostService : Service() {
         Thread {
             try {
                 val repoDir = File(filesDir, "1404hen")
-                if (!File(repoDir, "serve_1404.py").isFile) copyAssetTree("repo", repoDir)
+                if (!File(repoDir, "serve_1404.py").isFile) copyHostAssets(repoDir)
                 check(File(repoDir, "serve_1404.py").isFile) {
                     "No se encontró serve_1404.py en los recursos de la app"
                 }
@@ -101,14 +101,23 @@ class HostService : Service() {
         }.start()
     }
 
-    private fun copyAssetTree(assetPath: String, destination: File) {
+    private fun copyHostAssets(destination: File) {
+        // Remove any partial/stale extraction from a previous failed launch.
+        destination.deleteRecursively()
         destination.mkdirs()
-        val children = assets.list(assetPath).orEmpty()
-        if (children.isNotEmpty()) {
-            children.forEach { child -> copyAssetTree("$assetPath/$child", File(destination, child)) }
-        } else {
-            assets.open(assetPath).use { input ->
-                destination.outputStream().use { output -> input.copyTo(output) }
+
+        val manifestText = assets.open("repo/.host_file_manifest")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        val files = manifestText.lineSequence().map { it.trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("/") && !it.split("/").contains("..") }
+            .toList()
+        check(files.isNotEmpty()) { "El manifiesto de archivos del host está vacío" }
+
+        files.forEach { relativePath ->
+            val target = File(destination, relativePath)
+            target.parentFile?.mkdirs()
+            assets.open("repo/$relativePath").use { input ->
+                target.outputStream().use { output -> input.copyTo(output) }
             }
         }
     }

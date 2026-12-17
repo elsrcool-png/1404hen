@@ -13,7 +13,9 @@ import android.view.Gravity
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.chaquo.python.Python
 import java.io.File
 
 class MainActivity : Activity() {
@@ -23,8 +25,8 @@ class MainActivity : Activity() {
     private val handler = Handler(Looper.getMainLooper())
     private val logRefresh = object : Runnable {
         override fun run() {
-            refreshLogs()
-            handler.postDelayed(this, 2500)
+            refreshConsole()
+            handler.postDelayed(this, 1200)
         }
     }
 
@@ -42,65 +44,72 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(28, 40, 28, 28)
+            setPadding(24, 28, 24, 20)
         }
         val title = TextView(this).apply {
             text = "PS4 HOST 1404"
-            textSize = 26f
+            textSize = 25f
             gravity = Gravity.CENTER
         }
         stateView = TextView(this).apply {
             text = "Servidor detenido"
             textSize = 17f
             gravity = Gravity.CENTER
-            setPadding(0, 32, 0, 20)
+            setPadding(0, 22, 0, 12)
         }
         addressView = TextView(this).apply {
             text = hostUrl()
-            textSize = 16f
+            textSize = 15f
             gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 28)
+            setPadding(0, 6, 0, 18)
         }
         val startButton = Button(this).apply {
-            text = "INICIAR SERVIDOR"
+            text = "INICIAR HOST"
             setOnClickListener {
-                val intent = Intent(this@MainActivity, HostService::class.java)
+                val serviceIntent = Intent(this@MainActivity, HostService::class.java)
                     .setAction(HostService.ACTION_START)
-                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(intent)
-                else startService(intent)
-                stateView.text = "Preparando servidor…"
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent)
+                else startService(serviceIntent)
+                stateView.text = "Preparando entorno y servidor…"
             }
         }
         val stopButton = Button(this).apply {
-            text = "DETENER SERVIDOR"
+            text = "DETENER HOST"
             setOnClickListener {
                 startService(Intent(this@MainActivity, HostService::class.java)
                     .setAction(HostService.ACTION_STOP))
                 stateView.text = "Deteniendo…"
             }
         }
-        val logsTitle = TextView(this).apply {
-            text = "REGISTRO DEL SERVIDOR"
-            textSize = 14f
-            setPadding(0, 24, 0, 6)
+        val consoleTitle = TextView(this).apply {
+            text = "CONSOLA INTERNA · PYTHON"
+            textSize = 13f
+            setPadding(0, 18, 0, 6)
         }
         logView = TextView(this).apply {
-            text = "Esperando actividad…"
-            textSize = 12f
-            setPadding(8, 8, 8, 8)
+            text = "Consola preparada. Pulsa INICIAR HOST."
+            textSize = 11.5f
+            typeface = android.graphics.Typeface.MONOSPACE
+            setPadding(10, 10, 10, 10)
+        }
+        val consoleScroll = ScrollView(this).apply {
+            isFillViewport = true
+            addView(logView)
         }
         val hint = TextView(this).apply {
-            text = "PS4 y Moto G51 deben estar conectados a la misma red Wi-Fi.\nEn la PS4 abre la dirección indicada. La transferencia FTP desde el PC no cambia."
-            textSize = 13f
-            setPadding(0, 18, 0, 0)
+            text = "PS4 y teléfono en la misma Wi-Fi. Abre la URL indicada en el navegador de PS4. FTP desde el PC sigue igual."
+            textSize = 12f
+            setPadding(0, 12, 0, 0)
         }
         root.addView(title)
         root.addView(stateView)
         root.addView(addressView)
         root.addView(startButton, buttonParams())
         root.addView(stopButton, buttonParams())
-        root.addView(logsTitle)
-        root.addView(logView)
+        root.addView(consoleTitle)
+        root.addView(consoleScroll, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
+        ))
         root.addView(hint)
         setContentView(root)
     }
@@ -118,20 +127,35 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    private fun refreshLogs() {
+    private fun refreshConsole() {
         Thread {
-            val file = File(filesDir, "1404hen/zrm_log.txt")
-            val content = if (file.isFile) {
-                file.readLines().takeLast(12).joinToString("\n")
-            } else "Todavía no hay registros."
-            runOnUiThread { if (::logView.isInitialized) logView.text = content }
+            val output = try {
+                if (Python.isStarted()) {
+                    Python.getInstance().getModule("host_runner").callAttr("get_console").toString()
+                } else {
+                    val file = File(filesDir, "1404hen/android_host_console.log")
+                    if (file.isFile) file.readText() else "Consola preparada. Pulsa INICIAR HOST."
+                }
+            } catch (error: Exception) {
+                "No se pudo leer la consola: ${error.message}"
+            }
+            runOnUiThread {
+                if (::logView.isInitialized) {
+                    logView.text = output.ifBlank { "Esperando salida del servidor…" }
+                    val layout = logView.layout
+                    if (layout != null) {
+                        val line = layout.lineCount - 1
+                        if (line >= 0) logView.scrollTo(0, layout.getLineTop(line))
+                    }
+                }
+            }
         }.start()
     }
 
     private fun buttonParams() = LinearLayout.LayoutParams(
         ViewGroup.LayoutParams.MATCH_PARENT,
         ViewGroup.LayoutParams.WRAP_CONTENT
-    ).apply { setMargins(0, 8, 0, 8) }
+    ).apply { setMargins(0, 5, 0, 5) }
 
     private fun hostUrl(): String {
         val wifi = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager

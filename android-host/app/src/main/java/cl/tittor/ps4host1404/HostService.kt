@@ -73,8 +73,13 @@ class HostService : Service() {
                     updateNotification("Activo en ${localIp()}:1992")
                 }
             } catch (error: Exception) {
+                val detail = error.stackTraceToString()
+                File(filesDir, "1404hen").mkdirs()
+                File(filesDir, "1404hen/android_host_console.log").appendText(
+                    "[ANDROID START ERROR] $detail\n"
+                )
                 broadcast("Error al iniciar", error.message ?: error.javaClass.simpleName)
-                updateNotification("Error al iniciar. Consulta la consola interna.")
+                updateNotification("Error al iniciar. Consulta el detalle en pantalla.")
                 releaseLocks()
                 stopSelf()
             } finally {
@@ -106,7 +111,7 @@ class HostService : Service() {
         destination.deleteRecursively()
         destination.mkdirs()
 
-        val manifestText = assets.open("repo/.host_file_manifest")
+        val manifestText = assets.open("repo/host_file_manifest.txt")
             .bufferedReader(Charsets.UTF_8).use { it.readText() }
         val files = manifestText.lineSequence().map { it.trim() }
             .filter { it.isNotEmpty() && !it.startsWith("/") && !it.split("/").contains("..") }

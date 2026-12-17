@@ -43,7 +43,7 @@ val downloadHostAssets by tasks.registering {
             .map { it.relativeTo(destination).invariantSeparatorsPath }
             .sorted()
             .toList()
-        manifest.writeText(relativeFiles.joinToString("\\n") + "\\n", Charsets.UTF_8)
+        manifest.writeText(relativeFiles.joinToString("\n") + "\n", Charsets.UTF_8)
     }
 }
 

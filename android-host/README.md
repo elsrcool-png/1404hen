@@ -1,36 +1,24 @@
 # PS4 Host 1404 for Android
 
-Android wrapper for the existing 1404hen HTTP host. Repository assets are downloaded from this public fork's main branch at build time and packaged as app assets. The Python server is retained; the Android adapter adds a controlled shutdown hook.
+## Compatibilidad
+- Android 7.0 (API 24) o superior.
+- ARM64 (arm64-v8a) y ARM de 32 bits (armeabi-v7a), cubriendo la gran mayoría de teléfonos y tablets Android.
+- No se puede garantizar compatibilidad universal con dispositivos x86 poco comunes, ROM modificadas o fabricantes con restricciones agresivas de procesos.
 
-## Target device
+## Mantener el servidor activo al minimizar
+1. Pulsa INICIAR HOST.
+2. Comprueba que aparece la notificación persistente PS4 Host 1404.
+3. Puedes pulsar Inicio, cambiar de aplicación, bloquear la pantalla o quitar la app de Recientes. El servidor funciona en un servicio Android independiente de la pantalla.
+4. Mantén Wi-Fi activo y no elimines la notificación. El servicio mantiene un bloqueo parcial de CPU y un bloqueo Wi-Fi mientras está activo.
+5. En Xiaomi/Redmi/POCO, Huawei, OPPO, Vivo y algunos Samsung, abre PERMITIR ACTIVIDAD EN SEGUNDO PLANO y configura batería sin restricciones o permite actividad en segundo plano.
+6. Para detener el host, usa DETENER HOST o la acción DETENER de la notificación.
 
-- Motorola Moto G51 5G
-- Android 12
-- ARM64 (arm64-v8a)
-- minSdk 24, targetSdk 32
+Android puede detener la app por Forzar detención, reinicio del teléfono, restricciones del usuario o gestores de batería del fabricante. Tras reiniciar el teléfono o forzar detención, abre la app e inicia el host de nuevo.
 
 ## Build
+JDK 17 y Android SDK 36. GitHub Actions compila app/build/outputs/apk/debug/app-debug.apk.
 
-1. Open this android-host directory in Android Studio.
-2. Install Android SDK 36 and JDK 17.
-3. Allow Gradle to sync and download the repository archive.
-4. Build the debug APK from Build > Build Bundle(s) / APK(s) > Build APK(s).
+## Implementación
+Servidor Python original en servicio foreground; bloqueo CPU y Wi-Fi; notificación persistente con acción detener; ciclo de vida separado de la interfaz; recursos incluidos en APK, sin descargas durante ejecución.
 
-The first build requires internet access because Gradle downloads the repository archive from this public fork. No exploit payload is generated or rewritten by the build task.
-
-## Use
-
-1. Install the APK on the Moto G51.
-2. Connect the phone and PS4 to the same Wi-Fi network.
-3. Tap INICIAR SERVIDOR and keep the foreground notification active.
-4. Open the displayed http://PHONE-IP:1992/index.html URL in the PS4 browser.
-5. Continue using the PC for FTP transfers as before.
-
-## Implementation notes
-
-- The original serve_1404.py and repository assets are copied into app-private storage.
-- Python standard library provides the original threaded HTTP server, queues, POST routes, and long-polling behavior.
-- The Android adapter applies one exact, checked source substitution to expose a shutdown hook. It does not modify exploit JavaScript or binary payloads.
-- CPU and Wi-Fi locks are held while the server is running.
-- Do not expose this host to untrusted networks. The original server includes a remote command endpoint.
-- This initial scaffold requires a device build and end-to-end test before it can be considered a verified APK.
+No expongas este host a redes no confiables. El servidor original incluye un endpoint de comandos remotos.

@@ -57,9 +57,9 @@ android {
     defaultConfig {
         applicationId = "cl.tittor.ps4host1404"
         minSdk = 24
-        targetSdk = 32
-        versionCode = 3
-        versionName = "1.0.2"
+        targetSdk = 35
+        versionCode = 4
+        versionName = "1.1.0"
         ndk {
             abiFilters += listOf("arm64-v8a", "armeabi-v7a")
         }

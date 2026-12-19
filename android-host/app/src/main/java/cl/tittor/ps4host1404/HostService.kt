@@ -37,7 +37,12 @@ class HostService : Service() {
         if (starting || stopping) return
         starting = true
         createNotificationChannel()
-        startForeground(NOTIFICATION_ID, notification("Preparando entorno Python…"))
+        val initialNotification = notification("Preparando entorno Python…")
+        if (Build.VERSION.SDK_INT >= 34) {
+            startForeground(NOTIFICATION_ID, initialNotification, android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        } else {
+            startForeground(NOTIFICATION_ID, initialNotification)
+        }
         acquireLocks()
         Thread {
             try {
@@ -187,8 +192,13 @@ class HostService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val openApp = PendingIntent.getActivity(this, 1404, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val stopService = PendingIntent.getService(this, 1405, Intent(this, HostService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         return builder.setContentTitle("PS4 Host 1404").setContentText(message)
-            .setSmallIcon(android.R.drawable.stat_sys_upload_done).setOngoing(true).build()
+            .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+            .setContentIntent(openApp)
+            .addAction(android.R.drawable.ic_media_pause, "DETENER", stopService)
+            .setOngoing(true).build()
     }
 
     private fun updateNotification(message: String) {
@@ -199,6 +209,8 @@ class HostService : Service() {
         sendBroadcast(Intent(ACTION_STATUS).setPackage(packageName)
             .putExtra(EXTRA_STATE, state).putExtra(EXTRA_DETAIL, detail))
     }
+
+    override fun onTaskRemoved(rootIntent: Intent?) { super.onTaskRemoved(rootIntent) }
 
     override fun onDestroy() {
         releaseLocks()

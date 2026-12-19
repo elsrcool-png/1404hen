@@ -1,5 +1,6 @@
 package cl.tittor.ps4host1404
 
+import android.Manifest
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -7,6 +8,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.net.wifi.WifiManager
 import android.os.Bundle
+import android.os.Build
+import android.content.pm.PackageManager
+import android.provider.Settings
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -111,12 +115,23 @@ class MainActivity : Activity() {
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f
         ))
         root.addView(hint)
+        val batteryButton = Button(this).apply {
+            text = "PERMITIR ACTIVIDAD EN SEGUNDO PLANO"
+            setOnClickListener { openBackgroundSettings() }
+        }
+        root.addView(batteryButton, buttonParams())
         setContentView(root)
+        requestNotificationPermission()
     }
 
     override fun onStart() {
         super.onStart()
-        registerReceiver(statusReceiver, IntentFilter(HostService.ACTION_STATUS))
+        val filter = IntentFilter(HostService.ACTION_STATUS)
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(statusReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        else {
+            @Suppress("DEPRECATION")
+            registerReceiver(statusReceiver, filter)
+        }
         addressView.text = hostUrl()
         handler.post(logRefresh)
     }
@@ -125,6 +140,17 @@ class MainActivity : Activity() {
         handler.removeCallbacks(logRefresh)
         unregisterReceiver(statusReceiver)
         super.onStop()
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1404)
+        }
+    }
+
+    private fun openBackgroundSettings() {
+        try { startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
+        catch (_: Exception) { startActivity(Intent(Settings.ACTION_SETTINGS)) }
     }
 
     private fun refreshConsole() {

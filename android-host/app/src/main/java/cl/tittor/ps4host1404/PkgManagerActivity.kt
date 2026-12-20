@@ -207,7 +207,7 @@ class PkgManagerActivity : Activity() {
                 val stream = if (code >= 400) connection.errorStream else connection.inputStream
                 val response = stream?.bufferedReader()?.use { it.readText() } ?: "(sin respuesta)"
                 connection.disconnect()
-                if (code !in 200..299 || response.contains("\"status\"\\s*:\\s*\"fail\"".toRegex())) {
+                if (code !in 200..299 || runCatching { JSONObject(response).optString("status") == "fail" }.getOrDefault(false)) {
                     throw IOException("RPI respondió HTTP $code: $response")
                 }
                 runOnUiThread { status.text = "RPI aceptó la orden. Descarga en curso.\n$response\nMantén la app abierta." }
@@ -250,10 +250,10 @@ class PkgManagerActivity : Activity() {
                 val stream = if (code >= 400) connection.errorStream else connection.inputStream
                 val response = stream?.bufferedReader()?.use { it.readText() } ?: "(sin respuesta)"
                 connection.disconnect()
-                if (code !in 200..299 || response.contains("\\"status\\"\\s*:\\s*\\"fail\\"".toRegex())) {
+                if (code !in 200..299 || runCatching { JSONObject(response).optString("status") == "fail" }.getOrDefault(false)) {
                     throw IOException("RPI respondió HTTP $code: $response")
                 }
-                runOnUiThread { status.text = "Enlace aceptado por RPI. La PS4 descarga directamente desde Internet.\\n$response" }
+                runOnUiThread { status.text = "Enlace aceptado por RPI. La PS4 descarga directamente desde Internet.\n$response" }
             } catch (e: Exception) {
                 runOnUiThread { status.text = "No se pudo iniciar la instalación: ${e.message}" }
             }

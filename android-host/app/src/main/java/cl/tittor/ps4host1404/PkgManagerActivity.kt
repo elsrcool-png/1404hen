@@ -28,6 +28,7 @@ import java.net.Socket
 import java.net.URL
 import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class PkgManagerActivity : Activity() {
     private lateinit var status: TextView
@@ -39,6 +40,25 @@ class PkgManagerActivity : Activity() {
     private var server: ServerSocket? = null
     private var wifiLock: WifiManager.WifiLock? = null
     private val stopped = AtomicBoolean(false)
+    private val bytesSent = AtomicLong(0)
+    private val requestCount = AtomicLong(0)
+    private val activeConnections = AtomicLong(0)
+    @Volatile private var lastRequest = "Esperando la primera petición de la PS4"
+    @Volatile private var lastTransferError = ""
+    private val monitor = android.os.Handler(android.os.Looper.getMainLooper())
+    private val monitorTask = object : Runnable {
+        override fun run() {
+            if (server != null && !stopped.get()) {
+                val error = if (lastTransferError.isBlank()) "" else "\nError HTTP: $lastTransferError"
+                status.text = "Servidor PKG activo\n\nDiagnóstico de transferencia" +
+                    "\nSolicitudes recibidas: ${requestCount.get()}" +
+                    "\nConexiones activas: ${activeConnections.get()}" +
+                    "\nDatos enviados: ${formatSize(bytesSent.get())}" +
+                    "\nÚltima petición: $lastRequest" + error
+                monitor.postDelayed(this, 1000)
+            }
+        }
+    }
     private val boundary = "PS4_RPI_MULTIPART_BOUNDARY"
     private val port = 8080
 
@@ -175,6 +195,11 @@ class PkgManagerActivity : Activity() {
         }
         stopServer()
         stopped.set(false)
+        bytesSent.set(0)
+        requestCount.set(0)
+        activeConnections.set(0)
+        lastRequest = "Esperando la primera petición de la PS4"
+        lastTransferError = ""
         try {
             val wm = applicationContext.getSystemService(WIFI_SERVICE) as WifiManager
             @Suppress("DEPRECATION")
@@ -187,6 +212,8 @@ class PkgManagerActivity : Activity() {
             return
         }
         Thread({ acceptClients(uri) }, "PS4-PKG-HTTP").start()
+        monitor.removeCallbacks(monitorTask)
+        monitor.post(monitorTask)
         Thread({
             try {
                 val phoneIp = localWifiIp()
@@ -273,9 +300,11 @@ class PkgManagerActivity : Activity() {
     }
 
     private fun serveClient(socket: Socket, uri: Uri) {
+        activeConnections.incrementAndGet()
+        requestCount.incrementAndGet()
         socket.use { s ->
             try {
-                s.soTimeout = 30000
+                s.soTimeout = 120000
                 val input = BufferedInputStream(s.getInputStream())
                 val output = s.getOutputStream()
                 val request = readLine(input) ?: return
@@ -285,6 +314,7 @@ class PkgManagerActivity : Activity() {
                     return
                 }
                 val method = parts[0]
+                lastRequest = "$method ${parts[1]}"
                 if (method != "GET" && method != "HEAD") {
                     writeSimple(output, 405, "Method Not Allowed")
                     return
@@ -295,9 +325,15 @@ class PkgManagerActivity : Activity() {
                     if (line.isEmpty()) break
                     if (line.substringBefore(":").equals("Range", true)) rangeHeader = line.substringAfter(":").trim()
                 }
+                lastRequest = "$method ${parts[1]} | Range: ${rangeHeader ?: "completo"}"
                 serveFile(output, uri, method == "HEAD", rangeHeader)
+                lastRequest += " | respuesta enviada"
             } catch (e: Exception) {
+                lastTransferError = "${e.javaClass.simpleName}: ${e.message}"
+                lastRequest += " | ERROR"
                 runOnUiThread { status.text = "Error sirviendo PKG: ${e.message}" }
+            } finally {
+                activeConnections.decrementAndGet()
             }
         }
     }
@@ -340,7 +376,7 @@ class PkgManagerActivity : Activity() {
 
     private fun serveFile(out: OutputStream, uri: Uri, head: Boolean, header: String?) {
         val ranges = try { parseRanges(header, fileSize) } catch (_: Exception) {
-            writeHeaders(out, 416, "Range Not Satisfiable", "text/plain", 0, null); return
+            writeHeaders(out, 416, "Range Not Satisfiable", "text/plain", 0, "bytes */$fileSize"); return
         }
         if (ranges == null) {
             writeHeaders(out, 200, "OK", "application/octet-stream", fileSize, null)
@@ -379,6 +415,7 @@ class PkgManagerActivity : Activity() {
                     val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
                     if (count < 0) throw IOException("Fin inesperado del archivo")
                     out.write(buffer, 0, count)
+                    bytesSent.addAndGet(count.toLong())
                     remaining -= count
                 }
             }
@@ -413,6 +450,7 @@ class PkgManagerActivity : Activity() {
     }
 
     private fun stopServer() {
+        monitor.removeCallbacks(monitorTask)
         stopped.set(true)
         try { server?.close() } catch (_: Exception) {}
         server = null

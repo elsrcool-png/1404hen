@@ -310,7 +310,7 @@ class PkgManagerActivity : Activity() {
     }
 
     private fun copyRange(out: OutputStream, uri: Uri, start: Long, end: Long) {
-        ParcelFileDescriptor.open(contentResolver.openFileDescriptor(uri, "r")?.fileDescriptor ?: throw IOException("No se pudo abrir el PKG"), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+        contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
             FileInputStream(pfd.fileDescriptor).use { input ->
                 val channel: FileChannel = input.channel
                 channel.position(start)

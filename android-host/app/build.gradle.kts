@@ -55,7 +55,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "cl.tittor.ps4host1404"
+        applicationId = "cl.tittor.ps4host1404.pkgmanager"
         minSdk = 24
         targetSdk = 35
         versionCode = 5

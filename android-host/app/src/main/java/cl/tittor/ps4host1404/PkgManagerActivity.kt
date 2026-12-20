@@ -305,6 +305,8 @@ class PkgManagerActivity : Activity() {
         socket.use { s ->
             try {
                 s.soTimeout = 120000
+                s.tcpNoDelay = true
+                val requestStartedBytes = bytesSent.get()
                 val input = BufferedInputStream(s.getInputStream())
                 val output = s.getOutputStream()
                 val request = readLine(input) ?: return
@@ -327,11 +329,17 @@ class PkgManagerActivity : Activity() {
                 }
                 lastRequest = "$method ${parts[1]} | Range: ${rangeHeader ?: "completo"}"
                 serveFile(output, uri, method == "HEAD", rangeHeader)
-                lastRequest += " | respuesta enviada"
+                val delivered = bytesSent.get() - requestStartedBytes
+                lastRequest = "$method ${parts[1]} | Range: ${rangeHeader ?: "completo"} | $delivered bytes de cuerpo | respuesta completada"
             } catch (e: Exception) {
-                lastTransferError = "${e.javaClass.simpleName}: ${e.message}"
-                lastRequest += " | ERROR"
-                runOnUiThread { status.text = "Error sirviendo PKG: ${e.message}" }
+                val detail = "${e.javaClass.simpleName}: ${e.message}"
+                if (e is java.net.SocketException && (e.message ?: "").contains("broken pipe", true)) {
+                    lastRequest = "$lastRequest | cliente cerró socket (${bytesSent.get() - requestStartedBytes} bytes enviados)"
+                } else {
+                    lastTransferError = detail
+                    lastRequest = "$lastRequest | ERROR: $detail"
+                    runOnUiThread { status.text = "Error sirviendo PKG: $detail" }
+                }
             } finally {
                 activeConnections.decrementAndGet()
             }
@@ -354,8 +362,8 @@ class PkgManagerActivity : Activity() {
     }
 
     private fun parseRanges(header: String?, size: Long): List<ByteRange>? {
-        if (header == null || !header.startsWith("bytes=")) return null
-        return header.removePrefix("bytes=").split(",").map { raw ->
+        if (header == null || !header.substringBefore("=").equals("bytes", true)) return null
+        return header.substringAfter("=").split(",").map { raw ->
             val p = raw.trim().split("-", limit = 2)
             require(p.size == 2)
             val start: Long
@@ -408,8 +416,12 @@ class PkgManagerActivity : Activity() {
         contentResolver.openFileDescriptor(uri, "r")?.use { pfd ->
             FileInputStream(pfd.fileDescriptor).use { input ->
                 val channel: FileChannel = input.channel
+                val actualSize = channel.size()
+                if (actualSize > 0 && actualSize < end + 1) {
+                    throw IOException("El proveedor expone un archivo incompleto: $actualSize bytes; se esperaban al menos ${end + 1}")
+                }
                 channel.position(start)
-                val buffer = ByteArray(1024 * 1024)
+                val buffer = ByteArray(256 * 1024)
                 var remaining = end - start + 1
                 while (remaining > 0 && !stopped.get()) {
                     val count = input.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
@@ -429,6 +441,8 @@ class PkgManagerActivity : Activity() {
             append("Content-Type: $type\r\n")
             append("Content-Length: $length\r\n")
             append("Accept-Ranges: bytes\r\n")
+            append("Accept-Encoding: identity\r\n")
+            append("Cache-Control: no-store, no-transform\r\n")
             append("Connection: close\r\n")
             if (contentRange != null) append("Content-Range: $contentRange\r\n")
             append("\r\n")

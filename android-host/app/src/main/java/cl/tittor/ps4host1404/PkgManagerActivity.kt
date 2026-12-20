@@ -302,11 +302,11 @@ class PkgManagerActivity : Activity() {
     private fun serveClient(socket: Socket, uri: Uri) {
         activeConnections.incrementAndGet()
         requestCount.incrementAndGet()
+        val requestStartedBytes = bytesSent.get()
         socket.use { s ->
             try {
                 s.soTimeout = 120000
                 s.tcpNoDelay = true
-                val requestStartedBytes = bytesSent.get()
                 val input = BufferedInputStream(s.getInputStream())
                 val output = s.getOutputStream()
                 val request = readLine(input) ?: return

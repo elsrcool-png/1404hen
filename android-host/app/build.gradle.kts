@@ -58,6 +58,9 @@ android {
         applicationId = "cl.tittor.ps4host1404.pkgmanager"
         minSdk = 24
         targetSdk = 35
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
+        }
         versionCode = 6
         versionName = "1.3.0"
     }

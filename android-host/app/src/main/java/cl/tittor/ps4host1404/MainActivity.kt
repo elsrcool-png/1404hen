@@ -101,7 +101,7 @@ class MainActivity : Activity() {
             addView(logView)
         }
         val hint = TextView(this).apply {
-            text = "PS4 y teléfono en la misma Wi-Fi. Abre la URL indicada en el navegador de PS4. FTP desde el PC sigue igual."
+            text = "PS4 y teléfono en la misma Wi-Fi. Usa el instalador PKG para enviar juegos directamente a RPI. El navegador de PS4 sigue disponible para activar HEN."
             textSize = 12f
             setPadding(0, 12, 0, 0)
         }
@@ -110,6 +110,13 @@ class MainActivity : Activity() {
         root.addView(addressView)
         root.addView(startButton, buttonParams())
         root.addView(stopButton, buttonParams())
+        val pkgButton = Button(this).apply {
+            text = "INSTALADOR REMOTO DE PKG"
+            setOnClickListener {
+                startActivity(Intent(this@MainActivity, PkgManagerActivity::class.java))
+            }
+        }
+        root.addView(pkgButton, buttonParams())
         root.addView(consoleTitle)
         root.addView(consoleScroll, LinearLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f

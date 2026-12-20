@@ -229,8 +229,8 @@ class PkgManagerActivity : Activity() {
             status.text = "El enlace no es válido."
             return
         }
-        if (parsed.protocol !in listOf("http", "https") || !parsed.path.lowercase().endsWith(".pkg")) {
-            status.text = "Usa un enlace HTTP o HTTPS directo a un archivo .pkg."
+        if (parsed.protocol !in listOf("http", "https") || parsed.host.isBlank()) {
+            status.text = "Usa un enlace HTTP o HTTPS directo al archivo PKG. No sirven páginas web de descarga ni enlaces que pidan iniciar sesión."
             return
         }
         Thread({

@@ -33,6 +33,7 @@ class PkgManagerActivity : Activity() {
     private lateinit var status: TextView
     private lateinit var selected: TextView
     private lateinit var ipInput: EditText
+    private lateinit var urlInput: EditText
     private var fileUri: Uri? = null
     private var fileSize = -1L
     private var server: ServerSocket? = null
@@ -80,18 +81,34 @@ class PkgManagerActivity : Activity() {
             text = "ENVIAR E INSTALAR EN PS4"
             setOnClickListener { beginInstall() }
         }, params())
+
+        root.addView(TextView(this).apply {
+            text = "O INSTALAR DESDE INTERNET"
+            textSize = 16f
+            setPadding(4, 22, 4, 4)
+        })
+        urlInput = EditText(this).apply {
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            hint = "https://servidor.com/juego.pkg"
+        }
+        root.addView(urlInput, params())
+        root.addView(Button(this).apply {
+            text = "INSTALAR DESDE ENLACE DIRECTO"
+            setOnClickListener { installFromUrl() }
+        }, params())
         root.addView(Button(this).apply {
             text = "DETENER SERVIDOR PKG"
             setOnClickListener { stopServer(); status.text = "Servidor PKG detenido." }
         }, params())
         status = TextView(this).apply {
-            text = "Selecciona un PKG. HEN debe estar activo y RPI abierto en la PS4."
+            text = "Elige un PKG local o pega un enlace directo. HEN debe estar activo y RPI abierto en la PS4."
             textSize = 13f
             setPadding(4, 18, 4, 8)
         }
         root.addView(status)
         root.addView(TextView(this).apply {
-            text = "La PS4 descarga el archivo directamente desde el teléfono por Wi-Fi. Mantén esta pantalla abierta hasta que termine."
+            text = "Archivo local: la PS4 lo descarga desde el teléfono. Enlace directo: la PS4 lo descarga desde el servidor de Internet, sin ocupar espacio en el teléfono."
             textSize = 12f
             setPadding(4, 12, 4, 8)
         })
@@ -199,6 +216,48 @@ class PkgManagerActivity : Activity() {
                 stopServer()
             }
         }, "PS4-RPI-Request").start()
+    }
+
+    private fun installFromUrl() {
+        val ps4 = ipInput.text.toString().trim()
+        val pkgUrl = urlInput.text.toString().trim()
+        if (!ps4.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))) {
+            status.text = "La IP de la PS4 no es válida."
+            return
+        }
+        val parsed = try { URL(pkgUrl) } catch (_: Exception) {
+            status.text = "El enlace no es válido."
+            return
+        }
+        if (parsed.protocol !in listOf("http", "https") || !parsed.path.lowercase().endsWith(".pkg")) {
+            status.text = "Usa un enlace HTTP o HTTPS directo a un archivo .pkg."
+            return
+        }
+        Thread({
+            try {
+                runOnUiThread { status.text = "Enviando enlace a Remote Package Installer..." }
+                val connection = URL("http://$ps4:12800/api/install").openConnection() as HttpURLConnection
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 10000
+                connection.readTimeout = 20000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                val body = JSONObject().put("type", "direct").put("packages", JSONArray().put(pkgUrl))
+                    .toString().toByteArray(Charsets.UTF_8)
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.outputStream.use { it.write(body) }
+                val code = connection.responseCode
+                val stream = if (code >= 400) connection.errorStream else connection.inputStream
+                val response = stream?.bufferedReader()?.use { it.readText() } ?: "(sin respuesta)"
+                connection.disconnect()
+                if (code !in 200..299 || response.contains("\\"status\\"\\s*:\\s*\\"fail\\"".toRegex())) {
+                    throw IOException("RPI respondió HTTP $code: $response")
+                }
+                runOnUiThread { status.text = "Enlace aceptado por RPI. La PS4 descarga directamente desde Internet.\\n$response" }
+            } catch (e: Exception) {
+                runOnUiThread { status.text = "No se pudo iniciar la instalación: ${e.message}" }
+            }
+        }, "PS4-RPI-URL-Request").start()
     }
 
     private fun acceptClients(uri: Uri) {
